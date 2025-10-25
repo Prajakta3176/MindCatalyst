@@ -14,27 +14,27 @@ const LoginPage = () => {
       <div className="min-h-screen bg-background">
         <div className="flex min-h-screen">
           {/* Left Panel - Branding (Hidden on mobile) */}
-          <div className="hidden lg:flex lg:w-1/2 bg-card border-r border-border">
+          {/* <div className="hidden lg:flex lg:w-1/2 bg-card border-r border-border">
             <div className="flex items-center justify-center w-full p-12">
               <div className="max-w-md">
                 <InstitutionalBranding />
               </div>
             </div>
-          </div>
+          </div> */}
 
           {/* Right Panel - Login Form */}
           <div className="flex-1 lg:w-1/2">
             <div className="flex items-center justify-center min-h-screen p-6">
               <div className="w-full max-w-md">
-                <LoginHeader />
+                {/* <LoginHeader /> */}
                 <div className="bg-card border border-border rounded-xl shadow-sm p-8">
                   <LoginForm />
                 </div>
 
                 {/* Mobile Branding */}
-                <div className="lg:hidden mt-8 p-6 bg-card border border-border rounded-xl">
+                {/* <div className="lg:hidden mt-8 p-6 bg-card border border-border rounded-xl">
                   <InstitutionalBranding />
-                </div>
+                </div> */}
 
                 {/* Footer */}
                 <div className="mt-8 text-center">

@@ -1,163 +1,195 @@
-import React, { useState } from 'react';
-import { useAuth } from '../../../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
-import Button from '../../../components/ui/Button';
-import Input from '../../../components/ui/Input';
-import Icon from '../../../components/AppIcon';
+import React, { useMemo, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import { Shield, UserCog, GraduationCap } from "lucide-react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON
+);
+
+// Debug environment variables
+console.log("LoginForm: VITE_SUPABASE_URL:", import.meta.env.VITE_SUPABASE_URL);
+console.log("LoginForm: VITE_SUPABASE_ANON:", import.meta.env.VITE_SUPABASE_ANON ? "Present" : "Missing");
+
+
+
+const roleMeta = {
+  admin: { label: "Admin", icon: Shield, accent: "from-blue-600 to-indigo-600" },
+  faculty: { label: "Faculty", icon: UserCog, accent: "from-cyan-600 to-blue-600" },
+  student: { label: "Student", icon: GraduationCap, accent: "from-emerald-600 to-teal-600" },
+};
 
 const LoginForm = () => {
-  const { signIn, loading } = useAuth();
+  const { role } = useParams();
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    email: '',
-    password: ''
-  });
-  const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e?.preventDefault();
-    
-    if (!formData?.email || !formData?.password) {
-      setError('Please fill in all fields');
-      return;
-    }
+  // Safely resolve role or default to null
+  const meta = useMemo(() => roleMeta[role] ?? null, [role]);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setLoading(true);
 
     try {
-      setError('');
-      const { error } = await signIn(formData?.email, formData?.password);
+      console.log("Login: Attempting to sign in with email:", email);
+      console.log("Login: Role:", role);
       
-      if (error) {
-        if (error?.message?.includes('Invalid login credentials')) {
-          setError('Invalid email or password. Please check your credentials.');
-        } else if (error?.message?.includes('Email not confirmed')) {
-          setError('Please verify your email address before signing in.');
-        } else {
-          setError(error?.message || 'Failed to sign in');
-        }
-        return;
+      //  Sign in with Supabase Auth
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      
+      console.log("Login: Auth response data:", data);
+      console.log("Login: Auth error:", error);
+      
+      if (error) throw error;
+
+      const user = data.user;
+      if (!user) throw new Error("No user found.");
+
+      console.log("Login: User found:", user.id);
+      console.log("Login: Fetching profile from profiles table...");
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      console.log("Login: Profile data:", profile);
+      console.log("Login: Profile error:", profileError);
+
+      if (profileError || !profile) throw new Error("User profile not found.");
+
+      console.log("Login: Profile role:", profile.role, "Expected role:", role);
+      if (profile.role !== role) {
+        await supabase.auth.signOut();
+        throw new Error(`Access denied. You are registered as a ${profile.role}.`);
       }
 
-      // Successful login - redirect will be handled by auth state change
-      navigate('/');
+      console.log("Login: Role verified, navigating to dashboard");
+      navigate(`/${role}/dashboard`);
     } catch (err) {
-      setError('An unexpected error occurred. Please try again.');
+      console.error("Login Error:", err.message);
+      setErrorMsg(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleDemoLogin = (email, password) => {
-    setFormData({ email, password });
-    setError('');
-  };
+  //  If role is invalid, show fallback screen
+  if (!meta) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 text-center">
+        <h2 className="text-2xl font-bold text-gray-800">Invalid role</h2>
+        <p className="text-gray-600 mt-2">Please select a valid role to continue.</p>
+        <button
+          onClick={() => navigate("/auth")}
+          className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
+
+  const Icon = meta.icon;
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <Input
-            type="email"
-            placeholder="Enter your email"
-            value={formData?.email}
-            onChange={(e) => setFormData(prev => ({ ...prev, email: e?.target?.value }))}
-            required
-            disabled={loading}
-            iconName="Mail"
-            iconPosition="left"
-            className="w-full"
-          />
-        </div>
-
-        <div className="relative">
-          <Input
-            type={showPassword ? 'text' : 'password'}
-            placeholder="Enter your password"
-            value={formData?.password}
-            onChange={(e) => setFormData(prev => ({ ...prev, password: e?.target?.value }))}
-            required
-            disabled={loading}
-            iconName="Lock"
-            iconPosition="left"
-            className="w-full pr-10"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"
+    <div
+      className="min-h-screen relative text-gray-800"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(255,255,255,0.85), rgba(255,255,255,0.92)), url('https://images.unsplash.com/photo-1523580846011-d3a5bc25702b?q=80&w=1960&auto=format&fit=crop')",
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }}
+    >
+      <div className="mx-auto max-w-xl px-6 py-16 min-h-screen flex flex-col items-center justify-center">
+        {/* Header */}
+        <div className="text-center">
+          <div
+            className={`inline-flex items-center gap-2 rounded-xl bg-gradient-to-r ${meta.accent} px-4 py-2 text-white`}
           >
-            <Icon name={showPassword ? "EyeOff" : "Eye"} size={16} />
-          </button>
+            <Icon className="h-5 w-5" />
+            <span className="font-semibold">{meta.label} Login</span>
+          </div>
+          <h1 className="mt-4 text-3xl font-extrabold text-blue-900">
+            Welcome back
+          </h1>
+          <p className="mt-1 text-gray-600">Sign in to continue.</p>
         </div>
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-3">
-            <div className="flex items-center">
-              <Icon name="AlertCircle" size={16} className="text-red-500 mr-2" />
-              <p className="text-sm text-red-800">{error}</p>
+        {/* Login Form */}
+        <motion.form
+          onSubmit={handleLogin}
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.4 }}
+          className="mt-8 w-full rounded-2xl bg-white p-8 md:p-10 shadow-sm ring-1 ring-blue-100"
+        >
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-blue-900">
+                Email
+              </label>
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                required
+                placeholder="you@college.edu"
+                className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-3 text-base text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-blue-900">
+                Password
+              </label>
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                required
+                placeholder="••••••••"
+                className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-3 text-base text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
             </div>
           </div>
-        )}
 
-        <Button
-          type="submit"
-          className="w-full"
-          disabled={loading}
-          iconName={loading ? "Loader2" : "LogIn"}
-          iconPosition="left"
-          iconSize={16}
-        >
-          {loading ? 'Signing In...' : 'Sign In'}
-        </Button>
-      </form>
-      {/* Demo Credentials */}
-      <div className="mt-8 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-        <h3 className="text-sm font-medium text-blue-800 mb-3 flex items-center">
-          <Icon name="Info" size={16} className="mr-2" />
-          Demo Credentials
-        </h3>
-        <div className="space-y-2 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-blue-700">
-              <strong>Admin:</strong> admin@nep.edu.in
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleDemoLogin('admin@nep.edu.in', 'Admin@123')}
-              className="text-xs h-6 px-2"
-            >
-              Use
-            </Button>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-blue-700">
-              <strong>Faculty:</strong> faculty@nep.edu.in
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleDemoLogin('faculty@nep.edu.in', 'Faculty@123')}
-              className="text-xs h-6 px-2"
-            >
-              Use
-            </Button>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-blue-700">
-              <strong>Student:</strong> student@nep.edu.in
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleDemoLogin('student@nep.edu.in', 'Student@123')}
-              className="text-xs h-6 px-2"
-            >
-              Use
-            </Button>
-          </div>
-        </div>
-        <p className="text-xs text-blue-600 mt-2">
-          Password for all demo accounts: Check the respective @123 format
-        </p>
+          {errorMsg && (
+            <div className="mt-3 text-sm text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {errorMsg}
+            </div>
+          )}
+
+          <button
+            disabled={loading}
+            type="submit"
+            className="mt-6 w-full rounded-lg bg-blue-600 py-3 text-white font-semibold hover:bg-blue-700 transition disabled:opacity-60"
+          >
+            {loading ? "Signing in..." : "Sign in"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/auth")}
+            className="mt-3 w-full text-sm text-blue-700 hover:underline"
+          >
+            Choose a different role
+          </button>
+        </motion.form>
       </div>
     </div>
   );

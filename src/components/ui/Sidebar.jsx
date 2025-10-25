@@ -10,7 +10,7 @@ const Sidebar = ({ isOpen = false, onClose, isCollapsed = false, onToggleCollaps
 
   const navigationItems = [
     { 
-      path: '/', 
+      path: '/admin/dashboard', 
       label: 'Dashboard', 
       icon: 'LayoutDashboard',
       tooltip: 'System overview and quick access'
